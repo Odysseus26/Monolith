@@ -1,0 +1,93 @@
+# Monolith
+
+A small Node.js tool that reads source files from `input/`, concatenates them into grouped bundles, and writes the result to `output/`. Files are grouped either by folder or by file extension, and a directory tree of the input is generated alongside the bundles.
+
+## Requirements
+
+- Node.js **14.14 or newer** (uses `fs.rmSync`)
+- Bash (Linux, macOS, or Git Bash / WSL on Windows)
+
+## Quick start
+
+```
+chmod +x run.sh
+./run.sh
+```
+
+You will be prompted to choose a sort order. Results appear in `output/`.
+
+For non-interactive use:
+
+```
+./run.sh FOLDER
+./run.sh FILE_EXTENSION
+```
+
+## How it works
+
+1. `run.sh` checks that Node is installed and new enough, then reads the available sort options from `menu.js`.
+2. It presents a numbered menu and passes the chosen option back to `menu.js`.
+3. `menu.js` wipes and recreates `output/`, reads `input/`, writes `output/DIRECTORY.txt`, filters out ignored files, groups the remaining files, and writes one bundle per group.
+
+## Project layout
+
+```
+menu.js              Entry point. Validates the sort option, orchestrates the run.
+run.sh               User-facing wrapper. Checks Node, prompts for sort order.
+ignore.js            List of ignored file types plus the isIgnored helper.
+lib/
+  convert.js         ReadCode — reads a file as UTF-8 text.
+  readDirectory.js   readFileDirectory — recursively lists input files.
+  sort.js            sortByFolder and sortByExtension groupers.
+  renderTree.js      renderTree — produces the DIRECTORY.txt tree.
+input/               Place source files here.
+output/              Generated. Wiped on every run.
+```
+
+## Sort modes
+
+| Mode | Behavior |
+|------|----------|
+| `FOLDER` | One bundle per folder. If every file in the folder shares an extension, the bundle takes that extension; otherwise it is `.txt`. Files directly in `input/` are bundled to `output/ROOT.<ext>`. |
+| `FILE_EXTENSION` | One bundle per extension, written as `output/main<extension>`. |
+
+## Output
+
+Every run produces:
+
+- `output/DIRECTORY.txt` — a tree of `input/` under the label `root/`, with ignored files marked `(ignored)`.
+- One bundle per group. Each bundle contains, for every file, the file's path followed by its contents, joined by newlines.
+
+## Ignored files
+
+`ignore.js` defines the ignored types. Matching is filename-based rather than extension-based, so dotfiles such as `.env` and `.gitignore` are caught correctly. Files ending with any of the listed suffixes, or beginning with `.env.`, are excluded from bundles but still appear in `DIRECTORY.txt`.
+
+The default list covers secrets and credentials, dotfile metadata, lock and log files, structured data and config, images, video, audio, archives, executables and bytecode, fonts, documents, and common ML model blobs. Extend the list in `ignore.js` to ignore more.
+
+## Safety
+
+Before writing, `menu.js` refuses to proceed if `output/` resolves to `input/` or to the filesystem root. This prevents an accidental configuration change from wiping the wrong directory.
+
+## Adding a sort mode
+
+1. Add a grouper to `lib/sort.js` that takes the file list and returns an object keyed by group name.
+2. Register it in the `SORTERS` object in `menu.js`.
+3. Add a branch in the bundle-naming section of `menu.js` if the naming scheme differs from the existing modes.
+
+The new option appears in `run.sh` automatically, since the menu is built from `menu.js --list`.
+
+## CLI reference
+
+```
+node menu.js <SORT_ON>
+node menu.js --list
+node menu.js --help
+```
+
+`--list` prints one sort option per line. `--help` prints usage. Both are used by `run.sh`.
+
+## Platform notes
+
+- Linux and macOS work as-is.
+- Windows requires Git Bash or WSL to run `run.sh`.
+- `DIRECTORY.txt` uses Unicode box-drawing characters; on terminals that cannot render them, the connectors can be replaced with ASCII equivalents in `lib/renderTree.js`.
